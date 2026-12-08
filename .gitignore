@@ -30,9 +30,6 @@ bld/
 # Visual Studio 2015 cache/options directory
 .vs/
 
-# GitHub repository configuration
-/.github/
-
 # Uncomment if you have tasks that create the project's static files in wwwroot
 #wwwroot/
 
@@ -293,3 +290,10 @@ __pycache__/
 *.btm.cs
 *.odx.cs
 *.xsd.cs
+
+# MSFT Factory
+.github/copilot-instructions.md
+.github/skills
+.github/hooks
+.github/agents
+/caf-reports/
