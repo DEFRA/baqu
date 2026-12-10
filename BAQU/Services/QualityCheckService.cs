@@ -1,116 +1,63 @@
 using BAQU.Entities;
 using BAQU.Repository;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BAQU.Services;
 
-public class QualityCheckService : IQualityCheckService
+public class QualityCheckService(IQualityCheckDBRepository repository, IPeopleService people,
+    IServiceLogService progress, ILogger<QualityCheckService> logger) : IQualityCheckService
 {
-    private readonly IQualityCheckDBRepository _qualityCheckDBRepository;
-    private readonly IPeopleService _peopleService;
-    private readonly IServiceLogService _serviceLogService;
-    private readonly ILogger<QualityCheckService> _logger;
-    
-    public QualityCheckService(IQualityCheckDBRepository qualityCheckDBRepository, IPeopleService peopleService, IServiceLogService serviceLogService, ILogger<QualityCheckService> logger)
+    public async Task<int> CreateQualityChecks(List<RSFDwhVendVendorBankAccountStaging> accounts,
+        DateTime lastChange, CancellationToken cancellationToken)
     {
-        _qualityCheckDBRepository = qualityCheckDBRepository ?? throw new ArgumentNullException(nameof(qualityCheckDBRepository));
-        _peopleService = peopleService ?? throw new ArgumentNullException(nameof(peopleService));
-        _serviceLogService = serviceLogService ?? throw new ArgumentNullException(nameof(serviceLogService));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-    }
+        ArgumentNullException.ThrowIfNull(accounts);
 
-    public virtual async Task CreateQualityChecks(List<RSFDwhVendVendorBankAccountStaging> updatedAccounts, DateTime lastChange)
-    {
-        if (updatedAccounts == null)
+        var checks = new List<QualityCheckDetails>();
+        
+        foreach (var account in accounts)
         {
-            throw new ArgumentNullException(nameof(updatedAccounts));
-        }
+            cancellationToken.ThrowIfCancellationRequested();
 
-        if (lastChange == default)
-        {
-            _logger.LogWarning("Last change date is set to default value. This may result in processing too many records.");
-        }
-
-        _logger.LogInformation("Generating quality checks started...");
-        try
-        {
-            DateTime? maxModifiedDate = lastChange;
-            List<QualityCheckDetails> qualityChecksToAdd = new List<QualityCheckDetails>();
-
-            // Prepare, dont save
-            foreach (var account in updatedAccounts)
+            if (account is null || string.IsNullOrWhiteSpace(account.VENDACCOUNT))
             {
-                if (account == null)
-                {
-                    _logger.LogWarning("Null account encountered in updatedAccounts. Skipping.");
-                    continue;
-                }
-
-                if (string.IsNullOrWhiteSpace(account.VENDACCOUNT))
-                {
-                    _logger.LogWarning("Account with empty VENDACCOUNT encountered. Skipping.");
-                    continue;
-                }
-
-                if (string.IsNullOrWhiteSpace(account.MODIFIEDBY))
-                {
-                    _logger.LogWarning($"Account with VENDACCOUNT {account.VENDACCOUNT} has no ModifiedBy value. Using default.");
-                }
-
-                var person = await _peopleService.GetPerson(account.MODIFIEDBY ?? "Unknown");
-
-                if (!int.TryParse(account.VENDACCOUNT, out int VENDACCOUNTValue))
-                {
-                    _logger.LogWarning($"Unable to parse VENDACCOUNT {account.VENDACCOUNT} as integer. Skipping.");
-                    continue;
-                }
-
-                var qc = new QualityCheckDetails
-                {
-                    PersonName = $"{person.Surname}, {person.GivenName}" ?? "Unknown",
-                    FRN = VENDACCOUNTValue,
-                    BusinessName = account.BUSINESSNAME ?? "Unknown",
-                    ManagerName = person.Manager != null && person.Manager.AdditionalData != null && person.Manager.AdditionalData.ContainsKey("displayName") 
-                        ? $"{person.Manager.AdditionalData["surname"].ToString()}, {person.Manager.AdditionalData["givenName"].ToString()}" ?? "Unknown" 
-                        : "Unknown",
-                    DateQCCreated = account.MODIFIEDDATETIME,
-                };
-
-                _logger.LogInformation("Preparing quality check for VENDACCOUNT: {VENDACCOUNT}", qc.FRN);
-                qualityChecksToAdd.Add(qc);
-
-                if (!maxModifiedDate.HasValue || account.MODIFIEDDATETIME > maxModifiedDate.Value)
-                {
-                    maxModifiedDate = account.MODIFIEDDATETIME;
-                }
+                logger.LogWarning("QualityCheckSourceRowSkipped");
+                continue;
             }
 
-            if (qualityChecksToAdd.Count == 0)
+            if (!int.TryParse(account.VENDACCOUNT, out var vendor))
             {
-                _logger.LogInformation("No valid quality checks to create.");
-                return;
+                logger.LogWarning("QualityCheckNonIntegerVendorSkipped VendAccount={VendAccount}", account.VENDACCOUNT);
+                continue;
             }
 
-            // Perform all database operations within a transaction
-            _logger.LogInformation("Starting transaction to save {count} quality checks...", qualityChecksToAdd.Count);
-            
-            await _qualityCheckDBRepository.ExecuteInTransactionAsync(async () =>
-            {
-                _qualityCheckDBRepository.AddQualityChecks(qualityChecksToAdd);
-                
-                _logger.LogInformation("Saving quality checks...");
-                await _qualityCheckDBRepository.SaveQualityCheck();
+            var person = await people.GetPerson(account.MODIFIEDBY ?? "Unknown", cancellationToken);
 
-                _logger.LogInformation("Updating service log...");
-                await _serviceLogService.UpdateServiceLog(maxModifiedDate.Value, qualityChecksToAdd.Count);
-                
-                _logger.LogInformation("Transaction committed successfully.");
+            checks.Add(new QualityCheckDetails
+            {
+                PersonName = $"{person.Surname}, {person.GivenName}",
+                FRN = vendor,
+                BusinessName = account.BUSINESSNAME ?? "Unknown",
+                ManagerName = ManagerName(person.Manager),
+                DateQCCreated = account.MODIFIEDDATETIME
             });
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "An error occurred while creating quality checks.");
-            throw new ApplicationException("An error occurred while creating quality checks.", ex);
-        }
+
+        if (checks.Count == 0)
+            return 0;
+
+        var maxModified = checks.Max(x => x.DateQCCreated);
+        if (maxModified < lastChange)
+            maxModified = lastChange;
+
+        repository.AddQualityChecks(checks);
+        progress.UpdateServiceLog(maxModified, checks.Count);
+
+        await repository.SaveQualityChecks(cancellationToken);
+
+        return checks.Count;
     }
+
+    private static string ManagerName(ManagerDto? manager) =>
+        manager?.AdditionalData is { DisplayName: not null, Surname: not null, GivenName: not null } names
+            ? $"{names.Surname}, {names.GivenName}"
+            : "Unknown";
 }

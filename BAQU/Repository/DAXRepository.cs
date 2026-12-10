@@ -1,49 +1,39 @@
-using Microsoft.EntityFrameworkCore;
 using BAQU.Data;
 using BAQU.Entities;
+using BAQU.Workers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BAQU.Repository;
 
-public class DAXRepository : IDAXRepository
+public class DAXRepository(IDbContextFactory<DAXContext> factory, IOptions<WorkerOptions> options) : IDAXRepository
 {
-    private readonly IConfiguration _configuration;
-    private readonly IDbContextFactory<DAXContext> _contextFactory;
-
-    private readonly DateTime defaultDate = new DateTime(1900, 01, 01);
-    private readonly List<string> _excludeList;
-
-    public DAXRepository(IConfiguration configuration, IDbContextFactory<DAXContext> contextFactory)
+    public async Task<(List<RSFDwhVendVendorBankAccountStaging> updatedAccounts,
+        List<RSFDwhVendVendorBankAccountStaging> expiredAccounts)> Get(
+        DateTime lastChange, DateTime cutoff, CancellationToken cancellationToken)
     {
-        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
-        _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
-        
-        _excludeList = _configuration.GetSection("Options:ExcludeList").Get<List<string>>() ?? [];
+        var updated = GetCategory(lastChange, cutoff, true, cancellationToken);
+        var expired = GetCategory(lastChange, cutoff, false, cancellationToken);
+        await Task.WhenAll(updated, expired);
+        return (await updated, await expired);
     }
 
-    public virtual async Task<(List<RSFDwhVendVendorBankAccountStaging> updatedAccounts, List<RSFDwhVendVendorBankAccountStaging> expiredAccounts)> Get(DateTime lastChange)
+    private async Task<List<RSFDwhVendVendorBankAccountStaging>> GetCategory(
+        DateTime lastChange, DateTime cutoff, bool updated, CancellationToken cancellationToken)
     {
-        var updatedAccountsTask = GetUpdatedBankAccounts(lastChange);
-        var expiredAccountsTask = GetExpiredBankAccounts(lastChange);
-        await Task.WhenAll(updatedAccountsTask, expiredAccountsTask);
-        
-        return (await updatedAccountsTask, await expiredAccountsTask);
+        await using var context = await factory.CreateDbContextAsync(cancellationToken);
+        return await SelectCategory(context.DAXVendBankAccount.AsNoTracking(), lastChange, cutoff,
+            options.Value.ExcludeList, updated).ToListAsync(cancellationToken);
     }
 
-    private async Task<List<RSFDwhVendVendorBankAccountStaging>> GetUpdatedBankAccounts(DateTime lastChange)
+    public static IQueryable<RSFDwhVendVendorBankAccountStaging> SelectCategory(
+        IQueryable<RSFDwhVendVendorBankAccountStaging> source, DateTime lastChange, DateTime cutoff,
+        List<string> excludedModifiers, bool updated)
     {
-        using var context = await _contextFactory.CreateDbContextAsync();
-        return await context.DAXVendBankAccount.Where(x => x.MODIFIEDDATETIME > lastChange 
-            && x.MODIFIEDDATETIME < DateTime.Today 
-            && !_excludeList.Contains(x.MODIFIEDBY) 
-            && x.EXPIRYDATE == defaultDate).ToListAsync();
-    }
-
-    private async Task<List<RSFDwhVendVendorBankAccountStaging>> GetExpiredBankAccounts(DateTime lastChange)
-    {
-        using var context = await _contextFactory.CreateDbContextAsync();
-        return await context.DAXVendBankAccount.Where(x => x.MODIFIEDDATETIME > lastChange 
-            && x.MODIFIEDDATETIME < DateTime.Today 
-            && !_excludeList.Contains(x.MODIFIEDBY) 
-            && x.EXPIRYDATE != defaultDate).ToListAsync();
+        var sentinel = new DateTime(1900, 1, 1);
+        var eligible = source.Where(x => x.MODIFIEDDATETIME > lastChange && x.MODIFIEDDATETIME < cutoff
+            && !excludedModifiers.Contains(x.MODIFIEDBY));
+        return updated ? eligible.Where(x => x.EXPIRYDATE == sentinel)
+            : eligible.Where(x => x.EXPIRYDATE != sentinel);
     }
 }

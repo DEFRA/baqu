@@ -3,33 +3,16 @@ using BAQU.Repository;
 
 namespace BAQU.Services;
 
-public class DAXService : IDAXService
+public class DAXService(IDAXRepository repository) : IDAXService
 {
-    private readonly IDAXRepository _daxRepository;
-    private readonly ILogger<DAXService> _logger;
-
-    public DAXService(IDAXRepository daxRepository, ILogger<DAXService> logger)
+    public async Task<List<RSFDwhVendVendorBankAccountStaging>> GetQualityCheckData(
+        DateTime lastChange, DateTime cutoff, CancellationToken cancellationToken)
     {
-        _daxRepository = daxRepository;
-        _logger = logger;
-    }
+        var (updated, expired) = await repository.Get(lastChange, cutoff, cancellationToken);
 
-    public virtual async Task<List<RSFDwhVendVendorBankAccountStaging>> GetQualityCheckData(DateTime lastChange)
-    {
-        _logger.LogInformation("Getting quality check data.");
-        try
-        {
-            var (updatedAccounts, expiredAccounts) = await _daxRepository.Get(lastChange);
-
-            var updatedFrns = new HashSet<string>(updatedAccounts.Select(y => y.VENDACCOUNT));
-            updatedAccounts.AddRange(expiredAccounts.Where(x => !updatedFrns.Contains(x.VENDACCOUNT)).ToList());
-
-            return updatedAccounts;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "An error occurred while getting quality check data.");
-            throw new ApplicationException("An error occurred while getting quality check data.", ex);
-        }
+        var updatedVendors = new HashSet<string>(updated.Select(x => x.VENDACCOUNT));
+        updated.AddRange(expired.Where(x => !updatedVendors.Contains(x.VENDACCOUNT)));
+        
+        return updated;
     }
 }

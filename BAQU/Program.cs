@@ -1,54 +1,56 @@
-using System.Diagnostics;
 using BAQU.Collections;
+using BAQU.Services;
+using BAQU.Telemetry;
 using BAQU.Workers;
-using Microsoft.Extensions.Hosting.WindowsServices;
-using Microsoft.Extensions.Options;
 
-var logSourceName = "BAQU";
-var logName = "BAQU";
-
-if(!EventLog.SourceExists(logSourceName))
+try
 {
-    EventLog.CreateEventSource(logSourceName, logName);
+    var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+    {
+        ContentRootPath = AppContext.BaseDirectory
+    });
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole();
+    // The HttpClient logs include request URLs, which contain person identifiers. EF Core keeps its warnings and errors.
+    builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.None);
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+    
+    Settings.Validate(builder.Configuration);
+    // Declared before the host so it is disposed, and the spans flushed, after the host has stopped.
+    using var telemetry = ApplicationTelemetry.CreateProvider(TelemetrySettings.Resolve(builder.Configuration));
+    builder.Services.AddServices(builder.Configuration);
+
+    using var host = builder.Build();
+    await host.StartAsync();
+
+    var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+    var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BAQU.Job");
+    
+    int result;
+    await using (var scope = host.Services.CreateAsyncScope())
+        result = await Worker.RunOnceAsync(scope.ServiceProvider.GetRequiredService<IQualityCheckJob>(),
+            logger, lifetime.ApplicationStopping);
+
+    await host.StopAsync();
+    
+    return result;
 }
-
-var host = Host.CreateDefaultBuilder(args)
-    .UseWindowsService(options =>
+catch (SettingsException exception)
+{
+    Console.Error.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
     {
-        options.ServiceName = "BAQUService";
-    })
-    .ConfigureAppConfiguration((hostingContext, config) =>
+        Event = "ConfigurationInvalid",
+        Error = exception.Message
+    }));
+    return 1;
+}
+catch (Exception exception)
+{
+    Console.Error.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
     {
-        config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
-        
-        if (hostingContext.HostingEnvironment.IsDevelopment())
-        {
-            config.AddUserSecrets<Program>();
-        }
-    })
-    .ConfigureServices((hostContext, services) =>
-    {
-        // Configure WorkerOptions from command line arguments
-        services.Configure<WorkerOptions>(options => 
-        {
-            options.ForceExecution = args.Contains("--force") || args.Contains("-f");
-        });
-        
-        services.AddServices();
-        services.AddDatabases(hostContext.Configuration);
-        services.AddHostedService<Worker>();
-    })
-    .ConfigureLogging(logging =>
-    {
-        logging.ClearProviders();
-        logging.AddConsole();
-        logging.AddEventLog(l => 
-        {
-            l.SourceName = logSourceName;
-            l.LogName = logName;
-        });
-
-    })
-    .Build();
-
-host.Run();
+        Event = "StartupOrShutdownFailed",
+        FailureType = exception.GetType().Name,
+        Error = exception.ToString()
+    }));
+    return 1;
+}

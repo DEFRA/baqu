@@ -1,54 +1,17 @@
 using BAQU.Data;
 using BAQU.Entities;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BAQU.Repository;
 
-public class QualityCheckDBRepository : IQualityCheckDBRepository
+public class QualityCheckDBRepository(QualityCheckDBContext context, IQualityCheckLock jobLock) : IQualityCheckDBRepository
 {
-    private readonly QualityCheckDBContext _qualityCheckDBContext;
+    public void AddQualityChecks(IEnumerable<QualityCheckDetails> checks) =>
+        context.QualityCheckDetails.AddRange(checks);
 
-    public QualityCheckDBRepository(QualityCheckDBContext qualityCheckDBContext)
+    // One SaveChanges is a single transaction, so the checks and the progress entry commit together.
+    public async Task SaveQualityChecks(CancellationToken cancellationToken)
     {
-        _qualityCheckDBContext = qualityCheckDBContext;
-    }
-
-    public virtual void AddQualityCheck(QualityCheckDetails qualityCheck) 
-        => _qualityCheckDBContext.QualityCheckDetails.Add(qualityCheck);
-
-    public virtual void AddQualityChecks(IEnumerable<QualityCheckDetails> qualityChecks)
-        => _qualityCheckDBContext.QualityCheckDetails.AddRange(qualityChecks);
-    
-    public virtual async Task SaveQualityCheck()
-        => await _qualityCheckDBContext.SaveChangesAsync();
-        
-    public virtual IExecutionStrategy GetExecutionStrategy()
-        => _qualityCheckDBContext.Database.CreateExecutionStrategy();
-        
-    public virtual async Task<IDbContextTransaction> BeginTransactionAsync()
-        => await _qualityCheckDBContext.Database.BeginTransactionAsync();
-        
-    public virtual async Task ExecuteInTransactionAsync(Func<Task> operation)
-    {
-        var strategy = GetExecutionStrategy();
-        
-        await strategy.ExecuteAsync<object, bool>(
-            state: null,
-            operation: async (context, state, cancellationToken) =>
-            {
-                using var transaction = await BeginTransactionAsync();
-                try
-                {
-                    await operation();
-                    await transaction.CommitAsync(cancellationToken);
-                    return true;
-                }
-                catch
-                {
-                    throw;
-                }
-            },
-            verifySucceeded: null);
+        await jobLock.EnsureHeldAsync(cancellationToken);
+        await context.SaveChangesAsync(cancellationToken);
     }
 }

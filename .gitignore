@@ -13,7 +13,10 @@
 *.userprefs
 
 # Secrets
-secrets.json
+secrets*.json
+appsettings.Development.json
+*.pem
+.env*
 
 # Build results
 [Dd]ebug/
@@ -297,3 +300,7 @@ __pycache__/
 .github/hooks
 .github/agents
 /caf-reports/
+/tests/Browser
+/tests/Accessibility
+/docs/accessibility/*.json
+!/docs/accessibility/*.html

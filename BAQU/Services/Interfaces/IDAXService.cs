@@ -1,9 +1,9 @@
 using BAQU.Entities;
-using BAQU.Repository;
 
 namespace BAQU.Services;
 
 public interface IDAXService
 {
-    Task<List<RSFDwhVendVendorBankAccountStaging>> GetQualityCheckData(DateTime lastChange);
+    Task<List<RSFDwhVendVendorBankAccountStaging>> GetQualityCheckData(
+        DateTime lastChange, DateTime cutoff, CancellationToken cancellationToken);
 }

@@ -1,25 +1,13 @@
-using Microsoft.EntityFrameworkCore;
 using BAQU.Data;
 using BAQU.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace BAQU.Repository;
 
-public class ServiceLogRepository : IServiceLogRepository
+public class ServiceLogRepository(QualityCheckDBContext context) : IServiceLogRepository
 {
-    private readonly ServiceLogContext _serviceLogContext;
+    public Task<DateTime?> GetLastChange(CancellationToken cancellationToken) =>
+        context.ServiceLog.AsNoTracking().MaxAsync(x => (DateTime?)x.LastChange, cancellationToken);
 
-    public ServiceLogRepository(ServiceLogContext serviceLogContext)
-    {
-        _serviceLogContext = serviceLogContext;
-    }
-
-    public virtual async Task<List<ServiceLogs>> Get()
-        => await _serviceLogContext.ServiceLog.ToListAsync();
-
-    public virtual async Task SaveServiceLogEntry(ServiceLogs serviceLog) 
-    {
-        _serviceLogContext.ServiceLog.Add(serviceLog);
-        await _serviceLogContext.SaveChangesAsync();
-    }
-
+    public void AddServiceLogEntry(ServiceLogs serviceLog) => context.ServiceLog.Add(serviceLog);
 }

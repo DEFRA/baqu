@@ -1,0 +1,34 @@
+# Deny by default: only what the BAQU image build needs enters the context.
+# BAQU.Tests, reports, docs and git/IDE metadata never do.
+**
+!Dockerfile
+!BAQU/
+!BAQU/*.csproj
+!BAQU/appsettings.json
+!BAQU/GlobalUsings.cs
+!BAQU/Program.cs
+!BAQU/Collections/
+!BAQU/Collections/**/*.cs
+!BAQU/Data/
+!BAQU/Data/**/*.cs
+!BAQU/Entities/
+!BAQU/Entities/**/*.cs
+!BAQU/Providers/
+!BAQU/Providers/**/*.cs
+!BAQU/Repository/
+!BAQU/Repository/**/*.cs
+!BAQU/Services/
+!BAQU/Services/**/*.cs
+!BAQU/Telemetry/
+!BAQU/Telemetry/**/*.cs
+!BAQU/Workers/
+!BAQU/Workers/**/*.cs
+
+# Defensive excludes: re-exclude build output/secrets even if swept up by an allow rule above.
+**/bin/
+**/obj/
+**/secrets*
+**/.env*
+**/*.pfx
+**/*.pem
+**/appsettings.*.json

@@ -1,11 +1,8 @@
-using BAQU.Data;
-using Microsoft.Graph.Models;
-using System.Text.Json;
-using System.Text.RegularExpressions;
+using BAQU.Entities;
 
 namespace BAQU.Repository;
 
 public interface IPeopleRepository
 {
-    Task<User> Get(string id);
+    Task<PersonDto> Get(string id, CancellationToken cancellationToken);
 }

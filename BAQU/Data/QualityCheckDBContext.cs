@@ -1,32 +1,19 @@
-using Microsoft.EntityFrameworkCore;
 using BAQU.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace BAQU.Data;
 
-public class QualityCheckDBContext : DbContext
+public class QualityCheckDBContext(DbContextOptions<QualityCheckDBContext> options) : DbContext(options)
 {
-    public QualityCheckDBContext(DbContextOptions<QualityCheckDBContext> options) 
-        : base(options)
-    {
-    }
-
-    public DbSet<QualityCheckDetails> QualityCheckDetails { get; set; } = default!;
+    public DbSet<QualityCheckDetails> QualityCheckDetails => Set<QualityCheckDetails>();
+    public DbSet<ServiceLogs> ServiceLog => Set<ServiceLogs>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        base.OnModelCreating(modelBuilder);
-        
-        modelBuilder.Entity<QualityCheck>()
-            .ToTable("Check")
-            .HasKey(e => e.CheckId);
-        
-        modelBuilder.Entity<QualityCheckDetails>()
-            .ToTable("BankAccount");
-
-        modelBuilder.Entity<QualityCheck>()
-            .HasOne(q => q.QualityCheckDetails)
-            .WithOne()
-            .HasForeignKey<QualityCheckDetails>(q => q.CheckId);
-
+        modelBuilder.Entity<QualityCheck>().UseTptMappingStrategy().ToTable("Check").HasKey(x => x.CheckId);
+        modelBuilder.Entity<QualityCheckDetails>().ToTable("BankAccount");
+        modelBuilder.Entity<QualityCheck>().HasOne(x => x.QualityCheckDetails).WithOne()
+            .HasForeignKey<QualityCheckDetails>(x => x.CheckId);
+        modelBuilder.Entity<ServiceLogs>().ToTable("WorkerServiceLog").HasKey(x => x.Id);
     }
 }
