@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": null },
+    "location": { "value": "uksouth" },
+    "containerImage": { "value": "" },
+    "replicaTimeoutSeconds": { "value": null },
+    "jobTrigger": { "value": { "mode": "Manual" } },
+    "workerTimeZoneId": { "value": null },
+    "workerExcludeList": { "value": [] },
+    "peopleApiBaseUrl": { "value": null },
+    "peopleApiScope": { "value": null },
+    "daxSqlServerFqdn": { "value": null },
+    "daxSqlDatabaseName": { "value": null },
+    "qcSqlServerFqdn": { "value": null },
+    "qcSqlDatabaseName": { "value": null },
+    "appInsightsExport": { "value": true },
+    "logRetentionInDays": { "value": null },
+    "infrastructureSubnetResourceId": { "value": null },
+    "zoneRedundant": { "value": true }
+  }
+}

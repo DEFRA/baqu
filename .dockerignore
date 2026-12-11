@@ -1,5 +1,5 @@
 # Deny by default: only what the BAQU image build needs enters the context.
-# BAQU.Tests, reports, docs and git/IDE metadata never do.
+# BAQU.Tests, docs and git/IDE metadata never do.
 **
 !Dockerfile
 !BAQU/

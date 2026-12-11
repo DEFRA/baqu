@@ -187,6 +187,35 @@ acceptance steps, cutover and rollback are in the
 Not verified: schema compatibility, grants, network paths and TLS, timestamp semantics,
 live People API behaviour, ingestion into Application Insights, alerts and cost.
 
+## Azure infrastructure
+
+`infra/` holds Bicep (Azure Verified Modules) for the job's platform resources, in a new
+resource group: a user-assigned managed identity, Log Analytics and Application
+Insights, a container registry, a Container Apps environment on an existing subnet and
+the job. It never creates or changes a VNet, subnet, firewall or SQL database, and it
+assigns no role on the People API or in SQL; the operator guide covers those. **It has
+not been deployed.**
+
+Copy `infra/main.parameters.example.json` to `infra/main.parameters.json` and fill it in.
+The values are the settings in the table above plus the SQL server and database names,
+the approved subnet and the job trigger. Deploy in two steps, because the job needs an
+image that is only available after the registry exists:
+
+1. Leave `containerImage` empty. This creates everything except the job.
+2. Push the image to the new registry, set `containerImage` to its immutable tag or
+   digest and deploy again. This creates the job.
+
+```powershell
+az deployment sub create --location <region> --template-file infra/main.bicep --parameters infra/main.parameters.json
+```
+
+Check the templates locally, without Azure access:
+
+```powershell
+bicep build infra/main.bicep --stdout > $null
+bicep lint infra/main.bicep
+```
+
 ## Troubleshooting
 
 | Symptom | Cause |

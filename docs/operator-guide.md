@@ -5,8 +5,8 @@ Use the README for [configuration](../README.md#configuration) and [local comman
 [developer guide](./developer-guide.md) for implementation details.
 
 **Status:** Azure deployment and live integrations have not been verified. This is a runbook for the receiving team's
-deployment and acceptance, not a claim that the environment, alerts or recovery procedures already exist. Infrastructure
-definitions and pipelines are not part of this repository.
+deployment and acceptance, not a claim that the environment, alerts or recovery procedures already exist. A Bicep template
+for the platform resources is supplied under [infra](../infra/); delivery pipelines are not part of this repository.
 
 ## The operating model has changed
 
@@ -61,6 +61,11 @@ identity: do not share one between applications.
 Check the result with a small run: a 401 or 403 in the job log means the role is missing or the scope is wrong.
 
 ## First deployment and release acceptance
+
+A Bicep template for the resources this section describes is in `infra/` (see the README); it has not been deployed. It
+provisions the job with no ingress, parallelism 1 and retries off, and leaves the schedule, business time zone, replica
+timeout, SQL server and database names and subnet as explicit inputs. Its two steps matter here: the first deployment creates
+the registry and everything else except the job, and the job is created by a second deployment once the image is pushed.
 
 1. Build the image and scan it. The Defra parent image's documentation describes the scanning checks. Push it to the
    registry. Package audits cover NuGet packages only, not the operating system or the .NET runtime in the image.
@@ -157,3 +162,5 @@ until the owner has accepted this.
 - [Connect to Azure SQL with a managed identity](https://learn.microsoft.com/azure/azure-sql/database/authentication-azure-ad-user-assigned-managed-identity)
 - [Add app roles to an application (Microsoft Entra)](https://learn.microsoft.com/entra/identity-platform/howto-add-app-roles-in-apps)
 - [Enable Azure Monitor OpenTelemetry](https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable)
+- [Deploy resources to a subscription with Bicep](https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-to-subscription)
+- [Azure Verified Modules registry](https://aka.ms/avm)
